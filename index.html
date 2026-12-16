@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Brick Breaker | Zizhen Wu</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px 12px;
+      background: #14121c;
+      color: #f5f0ff;
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0 0 12px;
+    }
+
+    p {
+      line-height: 1.6;
+    }
+
+    #game {
+      width: 600px;
+      max-width: 100%;
+      margin: 24px auto;
+      border: 3px solid #aa93d5;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100% !important;
+      height: auto !important;
+    }
+
+    footer {
+      color: #c7bed6;
+      font-size: 14px;
+    }
+  </style>
+
+  <script src="https://cdn.jsdelivr.net/npm/p5@1.11.3/lib/p5.min.js"></script>
+</head>
+
+<body>
+  <h1>Brick Breaker</h1>
+
+  <p>
+    Move your mouse to control the paddle.<br>
+    Click inside the game to start and launch the ball.<br>
+    Break every brick to complete all three levels!
+  </p>
+
+  <div id="game"></div>
+
+  <footer>
+    Created by Zizhen Wu.<br>
+    Originally made in Processing and adapted for the web using p5.js.
+  </footer>
+
+  <script>
+    // Paddle
+    let paddleX = 300;
+    const paddleWidth = 100;
+    const paddleHeight = 15;
+    const paddleY = 460;
+
+    // Ball
+    let ballX;
+    let ballY;
+    let ballDX = 3;
+    let ballDY = -3;
+    const ballRadius = 7.5;
+    let ballMove = false;
+
+    // Game information
+    let lives = 3;
+    let score = 0;
+    let level = 1;
+    let gameState = "start";
+
+    // Bricks
+    const rows = 4;
+    const cols = 8;
+    const brickW = 64;
+    const brickH = 22;
+    const brickGap = 6;
+    const brickLeft = 23;
+    const brickTop = 65;
+    let bricks = [];
+
+    function setup() {
+      const canvas = createCanvas(600, 500);
+      canvas.parent("game");
+
+      // Only clicks on the canvas control the game.
+      canvas.mousePressed(handleClick);
+
+      rectMode(CORNER);
+      textFont("Arial");
+      noStroke();
+
+      resetBall();
+      createBricks();
+    }
+
+    function draw() {
+      background("#211b2e");
+
+      paddleX = constrain(
+        mouseX,
+        paddleWidth / 2,
+        width - paddleWidth / 2
+      );
+
+      if (gameState === "start") {
+        showMessage("Brick Breaker", "Click to Start");
+        return;
+      }
+
+      if (gameState === "gameOver") {
+        showMessage("Game Over", "Click to Restart");
+        return;
+      }
+
+      if (gameState === "winner") {
+        showMessage("You Win!", "Click to Play Again");
+        return;
+      }
+
+      if (ballMove) {
+        // Small steps help prevent the ball skipping collisions.
+        for (let step = 0; step < 3; step++) {
+          moveBall();
+
+          if (!ballMove || gameState !== "playing") {
+            break;
+          }
+        }
+      } else {
+        ballX = paddleX;
+        ballY = paddleY - ballRadius - 1;
+      }
+
+      drawBricks();
+      drawPaddle();
+      drawBall();
+      showInfo();
+
+      if (!ballMove) {
+        fill("#e7dcff");
+        textAlign(CENTER, CENTER);
+        textSize(16);
+        text("Click to launch", width / 2, height - 75);
+      }
+    }
+
+    function drawPaddle() {
+      fill("#c9adff");
+      rect(
+        paddleX - paddleWidth / 2,
+        paddleY,
+        paddleWidth,
+        paddleHeight,
+        6
+      );
+    }
+
+    function drawBall() {
+      fill("#ffffff");
+      circle(ballX, ballY, ballRadius * 2);
+    }
+
+    function resetBall() {
+      ballMove = false;
+      ballDX = 3;
+      ballDY = -3;
+      ballX = paddleX;
+      ballY = paddleY - ballRadius - 1;
+    }
+
+    function createBricks() {
+      bricks = [];
+
+      for (let i = 0; i < rows; i++) {
+        bricks[i] = [];
+
+        for (let j = 0; j < cols; j++) {
+          let visible = false;
+
+          if (level === 1) {
+            visible = true;
+          } else if (level === 2) {
+            visible = i % 2 === 0;
+          } else if (level === 3) {
+            visible = j % 2 === 0;
+          }
+
+          bricks[i][j] = visible ? 3 : 0;
+        }
+      }
+    }
+
+    function drawBricks() {
+      for (let i = 0; i < rows; i++) {
+        for (let j = 0; j < cols; j++) {
+          const health = bricks[i][j];
+
+          if (health <= 0) {
+            continue;
+          }
+
+          if (health === 3) {
+            fill("#e56b82");
+          } else if (health === 2) {
+            fill("#f3b562");
+          } else {
+            fill("#80cba2");
+          }
+
+          const x = brickLeft + j * (brickW + brickGap);
+          const y = brickTop + i * (brickH + brickGap);
+
+          rect(x, y, brickW, brickH, 4);
+        }
+      }
+    }
+
+    function moveBall() {
+      const previousX = ballX;
+      const previousY = ballY;
+
+      ballX += ballDX / 3;
+      ballY += ballDY / 3;
+
+      // Left and right walls
+      if (ballX - ballRadius < 0) {
+        ballX = ballRadius;
+        ballDX = abs(ballDX);
+      } else if (ballX + ballRadius > width) {
+        ballX = width - ballRadius;
+        ballDX = -abs(ballDX);
+      }
+
+      // Top wall
+      if (ballY - ballRadius < 0) {
+        ballY = ballRadius;
+        ballDY = abs(ballDY);
+      }
+
+      // Bounce only when moving down across the paddle's top.
+      if (
+        ballDY > 0 &&
+        previousY + ballRadius <= paddleY &&
+        ballY + ballRadius >= paddleY &&
+        ballX + ballRadius >= paddleX - paddleWidth / 2 &&
+        ballX - ballRadius <= paddleX + paddleWidth / 2
+      ) {
+        ballY = paddleY - ballRadius;
+        ballDY = -abs(ballDY);
+      }
+
+      // Lose a life when the ball falls off the screen.
+      if (ballY - ballRadius > height) {
+        lives--;
+
+        if (lives <= 0) {
+          gameState = "gameOver";
+        }
+
+        resetBall();
+        return;
+      }
+
+      checkBrickCollision(previousX, previousY);
+    }
+
+    function checkBrickCollision(previousX, previousY) {
+      for (let i = 0; i < rows; i++) {
+        for (let j = 0; j < cols; j++) {
+          if (bricks[i][j] <= 0) {
+            continue;
+          }
+
+          const x = brickLeft + j * (brickW + brickGap);
+          const y = brickTop + i * (brickH + brickGap);
+
+          // Find the point on the brick nearest the ball.
+          const nearestX = constrain(ballX, x, x + brickW);
+          const nearestY = constrain(ballY, y, y + brickH);
+
+          if (
+            dist(ballX, ballY, nearestX, nearestY) <= ballRadius
+          ) {
+            bricks[i][j]--;
+
+            if (bricks[i][j] === 0) {
+              score += 20;
+            }
+
+            // Use the previous position to choose the bounce direction.
+            if (
+              previousY + ballRadius <= y ||
+              previousY - ballRadius >= y + brickH
+            ) {
+              ballDY *= -1;
+            } else {
+              ballDX *= -1;
+            }
+
+            ballX = previousX;
+            ballY = previousY;
+
+            checkWin();
+            return;
+          }
+        }
+      }
+    }
+
+    function checkWin() {
+      for (let i = 0; i < rows; i++) {
+        for (let j = 0; j < cols; j++) {
+          if (bricks[i][j] > 0) {
+            return;
+          }
+        }
+      }
+
+      if (level < 3) {
+        level++;
+        createBricks();
+        resetBall();
+      } else {
+        gameState = "winner";
+        ballMove = false;
+      }
+    }
+
+    function showInfo() {
+      fill("#ffffff");
+      textSize(16);
+
+      textAlign(LEFT, CENTER);
+      text("Score: " + score, 20, 25);
+
+      textAlign(CENTER, CENTER);
+      text("Level: " + level, width / 2, 25);
+
+      textAlign(RIGHT, CENTER);
+      text("Lives: " + lives, width - 20, 25);
+    }
+
+    function showMessage(title, subtitle) {
+      fill("#ffffff");
+      textAlign(CENTER, CENTER);
+
+      textSize(36);
+      text(title, width / 2, height / 2 - 45);
+
+      textSize(20);
+      text(subtitle, width / 2, height / 2 + 10);
+
+      textSize(18);
+      text("Score: " + score, width / 2, height / 2 + 50);
+    }
+
+    function handleClick() {
+      if (gameState !== "playing") {
+        lives = 3;
+        score = 0;
+        level = 1;
+        gameState = "playing";
+
+        createBricks();
+        resetBall();
+        return;
+      }
+
+      ballMove = true;
+    }
+  </script>
+</body>
+</html>
